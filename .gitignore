@@ -1,0 +1,6 @@
+/target
+*.cqdb
+*.cqdb-shm
+*.cqdb-wal
+*.cqdb-journal
+

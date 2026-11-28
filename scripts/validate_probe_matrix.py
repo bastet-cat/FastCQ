@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that every acceptance-check heading has an explicit probe record."""
+"""Check that every versioned acceptance check has an explicit probe record."""
 
 from __future__ import annotations
 
@@ -11,13 +11,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ROOT / "docs/checks-fastcq.md"
+CATALOG = ROOT / "docs/acceptance-checks-fastcq.json"
 MATRIX = ROOT / "docs/probe-matrix-fastcq.json"
 VALID_STATUSES = {"planned", "partial", "implemented", "external"}
 CHECK_ID = re.compile(r"^### ([A-Z][0-9]{2}-C[0-9]+)$", re.MULTILINE)
 
 
 def main() -> int:
-    document_ids = set(CHECK_ID.findall(CHECKS.read_text(encoding="utf-8")))
+    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+    catalog_ids = catalog.get("check_ids")
+    if not isinstance(catalog_ids, list) or any(not isinstance(value, str) for value in catalog_ids):
+        print("acceptance catalog: 'check_ids' must be an array of strings", file=sys.stderr)
+        return 1
+    document_ids = set(catalog_ids)
+    if CHECKS.is_file():
+        source_ids = set(CHECK_ID.findall(CHECKS.read_text(encoding="utf-8")))
+        if source_ids != document_ids:
+            print("acceptance catalog: IDs differ from docs/checks-fastcq.md", file=sys.stderr)
+            return 1
     matrix = json.loads(MATRIX.read_text(encoding="utf-8"))
     entries = matrix.get("entries")
     if not isinstance(entries, list):

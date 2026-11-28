@@ -1,0 +1,60 @@
+name: FastCQ branch policy
+
+on:
+  pull_request_target:
+    branches:
+      - main
+      - 'release/**'
+      - 'hotfix/**'
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+      - ready_for_review
+
+permissions: {}
+
+jobs:
+  branch-policy:
+    name: Branch policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch names and main release source
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          release_re='^release/v[0-9]+\.[0-9]+$'
+          hotfix_re='^hotfix/v[0-9]+\.[0-9]+$'
+
+          case "$BASE_REF" in
+            main)
+              if [[ "$HEAD_REF" =~ $release_re || "$HEAD_REF" =~ $hotfix_re ]]; then
+                if [[ "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then
+                  echo "PRs into main must originate from a branch in $REPOSITORY." >&2
+                  exit 1
+                fi
+              else
+                echo "PRs into main must originate from release/vMAJOR.MINOR or hotfix/vMAJOR.MINOR; got: $HEAD_REF" >&2
+                exit 1
+              fi
+              ;;
+            release/*)
+              if [[ ! "$BASE_REF" =~ $release_re ]]; then
+                echo "Release branches must use release/vMAJOR.MINOR; got: $BASE_REF" >&2
+                exit 1
+              fi
+              ;;
+            hotfix/*)
+              if [[ ! "$BASE_REF" =~ $hotfix_re ]]; then
+                echo "Hotfix branches must use hotfix/vMAJOR.MINOR; got: $BASE_REF" >&2
+                exit 1
+              fi
+              ;;
+          esac

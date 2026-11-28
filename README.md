@@ -1,64 +1,81 @@
 # FastCQ
 
-FastCQ is a Rust proof of concept for querying structural code history from a
-local Turso Database file and exposing current files to an AI agent over MCP.
-The listener watches the working tree and reindexes supported files on change.
+FastCQ is a Rust library for indexing and querying a repository's current
+working tree and reachable Git history in an embedded Turso database. Its file
+listener is part of the library API; consumers own the process and lifecycle.
+The library does not provide a standalone server or command-line application.
 
-## Run
+## Capabilities
 
-Index a repository's reachable Git history and current working tree:
+- Index a working tree and incrementally reuse unchanged source files.
+- Ingest commits reachable from local Git references, retaining ordered parents.
+- Store and query normalized Tree-sitter ASTs for supported languages.
+- Query exact symbol occurrences, ASTs, selected subtrees, and syntax node types.
+- Query historical ASTs and search optional semantic projections with a
+  caller-supplied embedding vector.
+- Register logical repository identity, worktrees, and provider remotes.
+- Watch a repository directory and publish complete snapshots after file
+  changes, atomic saves, deletions, and watcher reconciliation.
+- Persist each repository in its own Turso database selected by the embedding
+  application.
 
-```sh
-cargo run --release --bin fastcq-mcp -- \
-  --root /path/to/repository \
-  --db /path/to/repository/cqdb/codebase-turso-v1.cqdb \
-  --ingest-only
+## Library use
+
+The caller creates the database store, indexes or watches a repository, and
+chooses where the database lives:
+
+```rust,no_run
+use std::{error::Error, path::PathBuf};
+
+use fastcq::{FastCq, FastCqConfig};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let repository = PathBuf::from("/path/to/repository");
+    let database = PathBuf::from("/path/to/storage/codebase.cqdb");
+    let fastcq = FastCq::open(FastCqConfig::new(database)).await?;
+    fastcq.index_worktree(&repository, "current-worktree").await?;
+    Ok(())
+}
 ```
 
-Start the MCP listener (it also refreshes Git refs/history and current files):
+The public API intentionally hides application modules and storage adapters.
+Use `FastCq::index_worktree` for a working tree and `FastCq::index_git_history`
+for commits reachable from local Git refs. Query methods return owned facade
+types and do not require callers to depend on Turso or Tree-sitter types.
+
+## Storage and history
+
+Each repository database contains commit identities, ordered parent links,
+refs, compressed file-change packs, and deduplicated AST objects keyed by
+structural hash. File state is resolved lazily through first-parent changes.
+AST mappings use Git blob identity and parser identity, so unchanged blobs are
+not parsed or stored again for each commit. Merge ancestry is retained, while
+the file-state resolver currently uses the first parent as its deterministic
+base.
+
+The current structural profile omits formatting and comments. Lossless parsing
+can reconstruct source bytes in memory, but that profile is not yet persisted
+and queried through the product API. Historical AST and snapshot storage are
+separate logical modules in the same Turso file. Reference, impact, flow, and
+structural-diff services are not yet part of the stable public facade. Sidecar
+files are part of the physical database footprint and should be included in
+backups and measurements.
+
+## Development checks
 
 ```sh
-cargo run --release --bin fastcq-mcp -- --root /path/to/repository
+cargo fmt --all -- --check
+cargo check --all-targets
+cargo test --all-targets
+cargo clippy --all-targets -- -D warnings
 ```
 
-The default database is `cqdb/codebase-turso-v1.cqdb` under the repository root.
-The engine-specific filename avoids reusing the older libSQL database.
-Use `--db` to choose another location.
-The process uses stdio for MCP and writes diagnostics to stderr.
-This build uses the official `turso` crate, not `libsql`. Databases created by
-the earlier libSQL PoC are rejected by the `fastcq-turso-v1` format marker; use
-a new database path and reindex instead of opening the old file.
+Storage and ingestion measurement harnesses are development targets under
+`benches/`; they are not shipped as product executables.
 
-The planned remote workflow pairs a structural object store with a Git remote.
-It will transfer missing immutable structural objects and commit/ref metadata
-through push/pull; it will not copy the local Turso database or WAL. Local
-indexing and queries remain available without a remote. The Git integration and
-sync protocol are not implemented yet; see
-[`docs/architecture/adr/0003-remote-structural-sync.md`](docs/architecture/adr/0003-remote-structural-sync.md)
-for the consistency model, retry behavior, and validation gates.
+## License
 
-The adapter avoids experimental `WITHOUT ROWID` and in-place `VACUUM` features.
-`compact` prunes unreferenced rows but does not promise to shrink the database
-file. A local database is intended to have one process owner.
-
-## Current scope
-
-- Git history ingestion for commits reachable from refs, including tags and
-  multiple parents. Commit file changes are stored relative to the first parent;
-  `get_commit_ast` resolves one file lazily through that ancestry.
-- Tree-sitter grammars for Rust, Go, TypeScript/TSX, and JavaScript/JSX.
-- Versioned structural encoding, whole-file deduplication, and Zstandard.
-- MCP tools: `get_ast`, `get_commit_ast`, `find_symbols`, `find_references`,
-  `impact_tree`, `stats`, `refresh`, `verify`, and `compact`.
-- Current working-tree identifier index with compact name/path dictionaries and
-  byte ranges. Raw content digests let repeat scans skip parsing unchanged files.
-  Reference and impact results are syntactic name matches, not compiler-resolved
-  symbols. Impact is a bounded file-level traversal; historical symbol queries
-  are not implemented.
-- Watcher reindexing for supported working-tree edits during an MCP session.
-
-This does not yet implement semantic symbol resolution, structural diffs,
-directory-wide historical reconstruction, semantic indexes, or lossless
-reconstruction. See [`docs/requirements.md`](docs/requirements.md) for the
-remaining requirements and [`reports/maat-history.md`](reports/maat-history.md)
-for the measured `maat` run, its scope, and the comparison with Git.
+FastCQ is distributed under the MIT License. Turso Database is an upstream
+dependency; its authorship and license are recorded in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

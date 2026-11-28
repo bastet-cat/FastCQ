@@ -1,0 +1,400 @@
+{
+  "schema_version": 1,
+  "source": "docs/checks-fastcq.md",
+  "entries": [
+    {
+      "id": "B01-C1",
+      "kind": "domain-regression",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "reports_depth_truncation_and_ignores_duplicate_edges_at_edge_cap",
+      "target": "src/impact_domain/mod.rs",
+      "oracle": "Profundidade e limite respeitados; no máximo cinco nós e arestas; ordem estável e proveniência sintática.",
+      "gaps": [
+        "public multi-file fixtures proving aggregate bounds, stable order, and provenance together"
+      ]
+    },
+    {
+      "id": "F01-C1",
+      "kind": "domain-regression",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "public_identity_survives_worktree_move_remote_association_and_reopen",
+      "target": "tests/repository_identity_api.rs",
+      "oracle": "ID lógico permanece estável entre worktrees e mudança de caminho; estados locais permanecem separados.",
+      "gaps": [
+        "persistence and reconnect through the public facade across an actual moved worktree"
+      ]
+    },
+    {
+      "id": "F01-C2",
+      "kind": "domain-regression",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "public_identity_survives_worktree_move_remote_association_and_reopen",
+      "target": "tests/repository_identity_api.rs",
+      "oracle": "Remote compatível reutiliza histórico sem reprocessar blobs; histórico não relacionado nunca é fundido automaticamente.",
+      "gaps": [
+        "reuse of indexed Git blobs and rejection of unrelated ancestry through the public API"
+      ]
+    },
+    {
+      "id": "F02-C1",
+      "kind": "integration",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "loads_full_reachable_history_and_preserves_refs",
+      "target": "src/git_adapter/mod.rs",
+      "oracle": "OID, pais, estados de arquivos e consultas históricas correspondem ao DAG Git sem checkout.",
+      "gaps": [
+        "renames, deletes, merge trees, and historical AST queries through the public facade"
+      ]
+    },
+    {
+      "id": "F02-C2",
+      "kind": "resilience",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "indexes_reachable_history_deduplicates_structural_ast_and_resumes",
+      "target": "src/application/historical_indexing.rs",
+      "oracle": "Retomada equivale à execução limpa; alcance por refs distingue commits conhecidos; blobs reutilizados não são reprocessados.",
+      "gaps": [
+        "crash injection at each ingestion phase, force-push cases, and parser invocation counts"
+      ]
+    },
+    {
+      "id": "F03-C1",
+      "kind": "performance",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "reports_throughput_and_physical_bytes_with_sidecars",
+      "target": "src/application/measurement.rs",
+      "oracle": "Relatório permite recalcular throughput, tamanho relativo ao Git e custo por fase incluindo sidecars e metadados.",
+      "gaps": [
+        "reproducible cold/incremental/no-op runs over a fixed real-repository corpus"
+      ]
+    },
+    {
+      "id": "F03-C2",
+      "kind": "performance",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "query_percentiles_are_reproducible_and_nearest_rank",
+      "target": "src/application/measurement.rs",
+      "oracle": "Amostras brutas permitem recalcular percentis e identificam engine, cache e cenários indisponíveis.",
+      "gaps": [
+        "cold and warm query sample collection with engine identity and unavailable-case reporting"
+      ]
+    },
+    {
+      "id": "F04-C1",
+      "kind": "contract",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "canonical_encoding_and_hash_are_deterministic",
+      "target": "src/structural_domain/mod.rs",
+      "oracle": "Bytes e hashes canônicos não variam com processo ou ordem de inserção; formato, perfil e gramática separam identidades.",
+      "gaps": [
+        "cross-process and independently-created database fixtures with varied insertion order"
+      ]
+    },
+    {
+      "id": "F04-C2",
+      "kind": "contract",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "lossless_profile_hash_tracks_source_formatting",
+      "target": "src/parser_adapter/mod.rs",
+      "oracle": "Diretivas, literais, indentação e erros seguem o perfil; Lossless reconstrói bytes idênticos.",
+      "gaps": [
+        "lossless byte-for-byte reconstruction and edge fixtures for directives, literals, indentation, and syntax errors"
+      ]
+    },
+    {
+      "id": "F05-C1",
+      "kind": "resilience",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "publication_reopens_with_complete_generation_and_rejects_stale_writer",
+      "target": "src/snapshot_storage/mod.rs",
+      "oracle": "Leitores veem geração completa; falha pré-publicação não substitui revisão válida; retry recupera estado.",
+      "gaps": [
+        "injected failures before publication and concurrent readers observing only complete generations"
+      ]
+    },
+    {
+      "id": "F05-C2",
+      "kind": "integration",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "public_consumer_watch_reconciles_file_edits",
+      "target": "tests/public_api.rs",
+      "oracle": "Eventos e reconciliação deixam índice igual ao estado final em criação, edição, movimento, remoção, save atômico e perda de eventos.",
+      "gaps": [
+        "move, event-loss reconciliation, include/exclude filters, and controlled Maat edit/restore"
+      ]
+    },
+    {
+      "id": "F06-C1",
+      "kind": "storage-compatibility",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "public_open_reopens_supported_schema_and_rejects_unknown_version",
+      "target": "tests/public_api.rs",
+      "oracle": "Reabertura, transporte, consultas, retenção e compactação preservam raízes e recuperam versões suportadas.",
+      "gaps": [
+        "migration from a prior supported schema version, relocation, retention-aware compaction, and physical-size assertions"
+      ]
+    },
+    {
+      "id": "F06-C2",
+      "kind": "security-resilience",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "source_size_is_bounded",
+      "target": "src/parser_adapter/mod.rs",
+      "oracle": "Dados inválidos e entradas excessivas falham com segurança; última revisão válida reabre; sem execução de hooks ou vazamento de fonte/literais.",
+      "gaps": [
+        "corrupt packs, decompression limits, interrupted writes, symlink escape, hook non-execution, and sensitive-output audit"
+      ]
+    },
+    {
+      "id": "F07-C1",
+      "kind": "domain-regression",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "impact_caps_aggregate_results_for_ambiguous_names",
+      "target": "src/application/impact_query.rs",
+      "oracle": "Impacto retorna conjunto, distância, caminhos, evidência, confiança, limites e cobertura corretos em grafo ambíguo e cíclico.",
+      "gaps": [
+        "one public multi-file fixture covering direct/transitive paths, cycles, evidence, confidence, partial coverage, and concurrent publication"
+      ]
+    },
+    {
+      "id": "F07-C2",
+      "kind": "domain-regression",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "signature_change_impact_is_evaluated_in_both_revisions",
+      "target": "src/symbol_domain/mod.rs",
+      "oracle": "Alteração de assinatura, escopo e remoção reavaliam relações de chamadores sem reparse desnecessário.",
+      "gaps": [
+        "end-to-end proof that unchanged callers are re-resolved while their AST payloads are reused"
+      ]
+    },
+    {
+      "id": "F08-C1",
+      "kind": "contract",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "value_update_is_deterministic_and_reconstructs_hash",
+      "target": "src/diff_domain/mod.rs",
+      "oracle": "Operações de diff são determinísticas e reconstrução por qualquer parent termina no hash estrutural esperado.",
+      "gaps": [
+        "all primitive operations and every merge parent exercised through historical public queries"
+      ]
+    },
+    {
+      "id": "F08-C2",
+      "kind": "performance",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "representation_choice_compares_compressed_sizes_and_caps_delta_depth",
+      "target": "src/diff_domain/mod.rs",
+      "oracle": "Delta, referência e snapshot são comparados em espaço e tempo; decisão de checkpoint é reproduzível.",
+      "gaps": [
+        "historical benchmark corpus and observable adaptive checkpoint decision evidence"
+      ]
+    },
+    {
+      "id": "F09-C1",
+      "kind": "performance",
+      "status": "planned",
+      "owner": "fastcq",
+      "probe": "probe_f09_c1",
+      "target": "benches/structural-codecs.rs",
+      "oracle": "Candidatos usam mesmo corpus e comprovam equivalência, navegação, tamanho, leitura parcial e amplificação."
+    },
+    {
+      "id": "F09-C2",
+      "kind": "backend-conformance",
+      "status": "planned",
+      "owner": "fastcq",
+      "probe": "probe_f09_c2",
+      "target": "tests/probes/storage_backends.rs",
+      "oracle": "SQLite e Turso recebem mesma carga e política de fechamento; resultados, sidecars e diferenças são contabilizados."
+    },
+    {
+      "id": "F10-C1",
+      "kind": "domain-regression",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "reachable_flow_never_emits_more_paths_than_the_requested_limit",
+      "target": "src/flow_domain/mod.rs",
+      "oracle": "Fluxos verificam direção, evidência, alternativas, ciclos, cobertura e limites sob concorrência.",
+      "gaps": [
+        "public query fixtures for convergent paths, missing coverage, evidence, and concurrent indexing"
+      ]
+    },
+    {
+      "id": "F10-C2",
+      "kind": "maat-integration",
+      "status": "planned",
+      "owner": "maat",
+      "probe": "probe_f10_c2",
+      "target": "maat integration suite",
+      "oracle": "Registros de fluxo e evidências pertencem à mesma revisão sem alterar curadoria Maat."
+    },
+    {
+      "id": "F11-C1",
+      "kind": "contract",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "same_name_in_different_scopes_has_distinct_identity",
+      "target": "src/symbol_domain/mod.rs",
+      "oracle": "Histórico de símbolos resolve escopos, homônimos, rename, remoção, referências e filtros sem confundir igualdade de nome.",
+      "gaps": [
+        "history sequence covering unrelated edits, rename, deletion, references, and public filters"
+      ]
+    },
+    {
+      "id": "F11-C2",
+      "kind": "contract",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "subtree_and_structural_search_are_generation_pinned_and_bounded",
+      "target": "src/application/query.rs",
+      "oracle": "Snapshot fixado não muda com HEAD; expansão respeita revisão e orçamento; custo reporta bytes e recursos.",
+      "gaps": [
+        "snapshot remains pinned while HEAD moves and token/byte budgets cover progressive expansion"
+      ]
+    },
+    {
+      "id": "F12-C1",
+      "kind": "semantic-search",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "exact_search_filters_revision_before_limit_and_returns_traceable_locations",
+      "target": "src/semantic_domain/mod.rs",
+      "oracle": "Intenção com vocabulário diferente encontra resultado elegível e devolve seletor, localização, revisão e proveniência.",
+      "gaps": [
+        "natural-language intent with different code vocabulary and eligibility across HEAD/worktree"
+      ]
+    },
+    {
+      "id": "F12-C2",
+      "kind": "semantic-search",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "profile_and_vector_dimensions_are_validated_and_profiles_are_isolated",
+      "target": "src/semantic_domain/mod.rs",
+      "oracle": "Provider falso valida deduplicação, identidade de modelo/dimensão, cobertura e política sem chamadas externas indevidas.",
+      "gaps": [
+        "fake-provider call policy, chunk reuse, missing coverage versus no result, and provider-disabled structural behavior"
+      ]
+    },
+    {
+      "id": "F13-C1",
+      "kind": "background-backfill",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "yields_to_current_indexing_and_resumes_idempotently_without_moving_snapshot",
+      "target": "src/application/semantic_backfill.rs",
+      "oracle": "Backfill é retomável e idempotente; registra cobertura parcial e reutiliza chunks iguais.",
+      "gaps": [
+        "repeated chunks, missing source, and persisted per-revision progress assertions"
+      ]
+    },
+    {
+      "id": "F13-C2",
+      "kind": "background-backfill",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "yields_to_current_indexing_and_resumes_idempotently_without_moving_snapshot",
+      "target": "src/application/semantic_backfill.rs",
+      "oracle": "Indexação atual preempta backfill; avanço histórico não retrocede revisão corrente após mudança de refs.",
+      "gaps": [
+        "moving refs during a real backfill while checking reachability and current-pointer monotonicity"
+      ]
+    },
+    {
+      "id": "F14-C1",
+      "kind": "public-api",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "public_consumer_opens_indexes_and_queries_without_storage_types",
+      "target": "tests/public_api.rs",
+      "oracle": "Consumidor externo abre, atualiza, cancela, consulta status e verifica; cancelamento mantém revisão válida e erros são estáveis.",
+      "gaps": [
+        "public cancellation/status/verify contract and preservation of the last valid generation"
+      ]
+    },
+    {
+      "id": "F14-C2",
+      "kind": "public-api",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "public_consumer_opens_indexes_and_queries_without_storage_types",
+      "target": "tests/public_api.rs",
+      "oracle": "Operações da fachada retornam revisão, resultados, limites, métricas e erros coerentes.",
+      "gaps": [
+        "all public query results, errors, limits, metrics, and provenance exercised by an external consumer"
+      ]
+    },
+    {
+      "id": "F15-C1",
+      "kind": "maat-integration",
+      "status": "planned",
+      "owner": "maat",
+      "probe": "probe_f15_c1",
+      "target": "maat integration suite",
+      "oracle": "Oito consultas do Maat retornam evidência e respeitam revisão, repo local e cobertura parcial."
+    },
+    {
+      "id": "F15-C2",
+      "kind": "foreign-language-bridge",
+      "status": "planned",
+      "owner": "maat",
+      "probe": "probe_f15_c2",
+      "target": "maat Go-Rust integration suite",
+      "oracle": "Fronteira de incorporação comprova build por plataforma, latência, cancelamento e recuperação."
+    },
+    {
+      "id": "F16-C1",
+      "kind": "remote-integration",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "restores_manifest_and_objects_to_an_empty_remote_and_is_idempotent",
+      "target": "src/remote_sync_transport/mod.rs",
+      "oracle": "Push/pull preserva hashes e dados; entradas inválidas, incompatíveis ou não autorizadas não publicam refs.",
+      "gaps": [
+        "authenticated server integration and branch/merge matrix with hash checks"
+      ]
+    },
+    {
+      "id": "F16-C2",
+      "kind": "remote-resilience",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "retry_recovers_crash_after_manifest_publish_before_journal_completion",
+      "target": "src/remote_sync_transport/mod.rs",
+      "oracle": "Interrupções, retries, concorrência de refs e GC mantêm sincronização íntegra e recuperável.",
+      "gaps": [
+        "failure injection at every transfer phase, concurrent push, and GC interaction"
+      ]
+    },
+    {
+      "id": "F17-C1",
+      "kind": "language-adapters",
+      "status": "partial",
+      "owner": "fastcq",
+      "probe": "public_api_indexes_and_queries_supported_language_adapters",
+      "target": "tests/language_adapters_e2e.rs",
+      "oracle": "Adapters de Rust, Go, Python, Java, C#, C, C++, TypeScript, JavaScript e SQL já têm smoke test; fixtures de borda e cobertura declarada permanecem pendentes.",
+      "gaps": [
+        "edge syntax, parser errors, dialect matrix, and coverage guarantees for every adapter"
+      ]
+    }
+  ],
+  "validation_catalog": "docs/acceptance-checks-fastcq.json"
+}

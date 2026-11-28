@@ -1,0 +1,113 @@
+name: FastCQ release
+
+on:
+  pull_request_target:
+    branches:
+      - main
+      - 'release/**'
+      - 'hotfix/**'
+    types:
+      - closed
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  publish:
+    if: github.event.pull_request.merged == true
+    name: Publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create or verify release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          release_re='^release/v([0-9]+)\.([0-9]+)$'
+          hotfix_re='^hotfix/v([0-9]+)\.([0-9]+)$'
+
+          if [[ "$PR_BASE_REF" == "main" ]]; then
+            if [[ "$PR_HEAD_REPOSITORY" != "$GH_REPO" ]]; then
+              echo "A release merged into main must originate from this repository." >&2
+              exit 1
+            fi
+
+            if [[ "$PR_HEAD_REF" =~ $release_re ]]; then
+              tag="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+              prerelease=false
+            elif [[ "$PR_HEAD_REF" =~ $hotfix_re ]]; then
+              version="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+              prerelease=false
+            else
+              echo "PRs merged into main must come from release/vMAJOR.MINOR or hotfix/vMAJOR.MINOR; got: $PR_HEAD_REF" >&2
+              exit 1
+            fi
+          elif [[ "$PR_BASE_REF" =~ $release_re ]]; then
+            version="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            prerelease=true
+          elif [[ "$PR_BASE_REF" =~ $hotfix_re ]]; then
+            version="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            prerelease=true
+          else
+            echo "Release target must be main, release/vMAJOR.MINOR, or hotfix/vMAJOR.MINOR; got: $PR_BASE_REF" >&2
+            exit 1
+          fi
+
+          # Resolve the merged PR's resulting commit, not the temporary PR merge ref.
+          merge_sha="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.merge_commit_sha')"
+          if [[ ! "$merge_sha" =~ ^[0-9a-f]{40,64}$ ]]; then
+            echo "GitHub did not return a valid merge commit SHA for PR #$PR_NUMBER." >&2
+            exit 1
+          fi
+
+          short_sha="${merge_sha:0:7}"
+          if [[ "$PR_BASE_REF" == "main" ]]; then
+            if [[ "$PR_HEAD_REF" =~ $hotfix_re ]]; then
+              tag="$version.$short_sha"
+            fi
+          else
+            tag="$version-rc$short_sha"
+          fi
+
+          # A retry is safe only when an existing tag/release points to this commit.
+          if ref_json="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" 2>/dev/null)"; then
+            ref_type="$(jq -r '.object.type' <<<"$ref_json")"
+            ref_sha="$(jq -r '.object.sha' <<<"$ref_json")"
+            if [[ "$ref_type" == "tag" ]]; then
+              ref_sha="$(gh api "repos/$GH_REPO/git/tags/$ref_sha" --jq '.object.sha')"
+            fi
+            if [[ "$ref_sha" != "$merge_sha" ]]; then
+              echo "Tag $tag already points to a different commit ($ref_sha)." >&2
+              exit 1
+            fi
+          else
+            ref_json=""
+            gh api --method POST "repos/$GH_REPO/git/refs" \
+              -f "ref=refs/tags/$tag" \
+              -f "sha=$merge_sha" >/dev/null
+          fi
+
+          if release_json="$(gh api "repos/$GH_REPO/releases/tags/$tag" 2>/dev/null)"; then
+            actual_prerelease="$(jq -r '.prerelease' <<<"$release_json")"
+            if [[ "$actual_prerelease" != "$prerelease" ]]; then
+              echo "Release $tag exists with an unexpected prerelease state." >&2
+              exit 1
+            fi
+            echo "Release $tag already exists at the expected commit; nothing to do."
+            exit 0
+          fi
+
+          notes="Automatically published after PR #$PR_NUMBER was merged from $PR_HEAD_REF into $PR_BASE_REF. Commit: $merge_sha."
+          args=("$tag" --verify-tag --title "$tag" --notes "$notes")
+          if [[ "$prerelease" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "${args[@]}"

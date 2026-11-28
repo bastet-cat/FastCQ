@@ -1,6 +1,7 @@
 //! Revision-filtered semantic retrieval use case.
 
 use crate::{
+    application::MAX_RESPONSE_BYTES,
     semantic_domain::{EmbeddingProfile, EmbeddingVector, SemanticRevision},
     semantic_storage::TursoSemanticStore,
     snapshot_storage::TursoSnapshotStore,
@@ -14,7 +15,6 @@ const MAX_RESULTS: usize = 100;
 const MAX_SEMANTIC_CANDIDATES: usize = 20_000;
 const MAX_PLACEMENTS_PER_HIT: usize = 100;
 const MAX_CHUNK_TEXT_BYTES: usize = 16 * 1024;
-const MAX_RESPONSE_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SemanticSearchResult {

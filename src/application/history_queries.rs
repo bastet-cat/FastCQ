@@ -1,7 +1,9 @@
 //! Bounded first-parent commit and file-history queries.
 
 use crate::{
-    application::{indexing::IndexingOptions, query::get_historical_ast_with_options},
+    application::{
+        MAX_RESPONSE_BYTES, indexing::IndexingOptions, query::get_historical_ast_with_options,
+    },
     history_domain::CommitId,
     history_storage::{StoredCommitFileChange, TursoHistoryStore},
     snapshot_domain::RelativePath,
@@ -12,7 +14,6 @@ use serde::Serialize;
 const MAX_CHANGES: usize = 500;
 const MAX_FILE_HISTORY_REVISIONS: usize = 512;
 const MAX_FILE_HISTORY_DECODED_BYTES: usize = 128 * 1024 * 1024;
-const MAX_RESPONSE_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CommitChangesResult {

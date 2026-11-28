@@ -1,8 +1,10 @@
 //! Selective queries against the pinned current snapshot.
 
 use crate::{
-    application::indexing::IndexingOptions, history_domain::CommitId,
-    history_storage::TursoHistoryStore, snapshot_storage::TursoSnapshotStore,
+    application::{MAX_RESPONSE_BYTES, indexing::IndexingOptions},
+    history_domain::CommitId,
+    history_storage::TursoHistoryStore,
+    snapshot_storage::TursoSnapshotStore,
     structural_domain::StructuralNode,
 };
 use anyhow::{Context, Result, bail};
@@ -14,7 +16,6 @@ use std::{
 };
 
 const MAX_CANONICAL_AST_BYTES: usize = 64 * 1024 * 1024;
-const MAX_RESPONSE_BYTES: usize = 1_048_576;
 const MIN_CONTEXT_TOKEN_BUDGET: usize = 2_048;
 const MAX_CONTEXT_TOKEN_BUDGET: usize = 262_144;
 const MAX_STRUCTURAL_SCAN_FILES: usize = 10_000;

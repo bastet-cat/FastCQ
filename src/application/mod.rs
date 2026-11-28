@@ -1,5 +1,8 @@
 //! Application use cases and ports.
 
+/// Maximum serialized response size shared by public query projections.
+pub(super) const MAX_RESPONSE_BYTES: usize = 1_048_576;
+
 /// Stable application error categories. Adapters can attach backend details
 /// without leaking database-specific errors into domain models.
 #[derive(Debug, Clone, PartialEq, Eq)]

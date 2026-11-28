@@ -1,0 +1,30 @@
+{
+  "description": "FastCQ feedback and final validation probes.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$|^Edit$|^Write$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/codex_probe_hook.py\"",
+            "timeout": 120,
+            "statusMessage": "Running FastCQ quick probes"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/codex_probe_hook.py\"",
+            "timeout": 900,
+            "statusMessage": "Running FastCQ final validation"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,3 +1,5 @@
+> **Registro histórico:** as medições identificadas como MCP foram coletadas com um harness anterior, já removido; elas documentam a linha de base e não uma interface distribuída pelo produto.
+
 # Comparativo de armazenamento e indexação: Turso, libSQL e PostgreSQL
 
 Data da consolidação: 2026-11-27  
@@ -18,7 +20,7 @@ HEAD observado: `0922d21a0f6951364d80661145998038fd546a27`
 
 | Dimensão | Turso Database | libSQL | PostgreSQL do Maat |
 |---|---|---|---|
-| Modelo | Base local por repositório, com AST histórico e índice sintático da working tree | Base local da PoC anterior, com AST histórico e índice sintático da working tree | Serviço PostgreSQL compartilhado; armazenamento do modelo atual do Maat |
+| Modelo | Base local por repositório, com AST histórico e índice sintático da working tree | Base local da implementação anterior, com AST histórico e índice sintático da working tree | Serviço PostgreSQL compartilhado; armazenamento do modelo atual do Maat |
 | Histórico de commits | 405 commits alcançáveis, 413 relações de parent, 9 merges; histórico estrutural indexado | Mesmo conjunto do experimento anterior | Não indexa o histórico Git integral; snapshot corrente na HEAD |
 | Arquivos correntes | 740 arquivos suportados | 740 arquivos suportados | 4.020 arquivos no snapshot do Maat |
 | Conteúdo consultável | AST normalizado, estado histórico de arquivos, ocorrências sintáticas atuais | AST normalizado, estado histórico de arquivos, ocorrências sintáticas atuais | 83.942 records e 2.666 relations no snapshot consultado |

@@ -96,7 +96,7 @@ and independent of remote availability. Push/pull can reuse structural objects
 across commits without retransmitting complete snapshots. The protocol must
 define authorization, leases/concurrent ref updates, retention/GC, negotiation,
 resume, and format migration before production use. No remote server, Git
-plugin, or synchronization API is implemented by the current PoC.
+plugin, or synchronization API is implemented in the current product code.
 
 ## Validation required before production
 

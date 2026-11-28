@@ -1,18 +1,19 @@
-# FastCQ PoC
+# FastCQ Product Architecture
 
-## Primary PoC objective
+## Product objective
 
 Map the complete reachable Git commit DAG for a repository, from its initial
 commit through the selected refs, parsing each newly encountered source blob once
 and recording each commit's file state. Changes should reuse unchanged blobs and
-structural values. The MCP listener then maintains the current, potentially
-uncommitted working-tree state during an agent session. Its filesystem events are
-invalidation signals: after a short debounce it reads the current file state.
+structural values. A library-owned filesystem listener maintains the current,
+potentially uncommitted working-tree state for the embedding application. Its
+filesystem events are invalidation signals: after a short debounce it reads
+the current file state.
 
 The implementation now ingests commits reachable from Git refs, stores commit
 parents and refs, caches parsed source blobs, and records file changes relative to
 the first parent. Historical file queries follow that ancestry lazily. This is a
-file-level delta prototype; it does not yet reconstruct or verify an entire
+file-level delta implementation; it does not yet reconstruct or verify an entire
 commit tree.
 
 ## Remote structural copy and Git workflow
@@ -38,7 +39,7 @@ It must also define ref leases/conflict handling, authentication, resumption,
 format compatibility, retention, and garbage collection. See
 [`adr/0003-remote-structural-sync.md`](adr/0003-remote-structural-sync.md).
 
-This remote is a replication/recovery direction, not part of the local PoC
+This remote is a replication/recovery direction, not part of the local
 acceptance gate. The local index remains usable and rebuildable without a remote
 service. The ADR lists the correctness and transfer benchmarks required before
 production use.
@@ -116,6 +117,50 @@ database size alone.
 
 ## Semantic index model
 
+### Semantic search for code
+
+Semantic search means finding code by intent or conceptual similarity even when
+the query and source use different words. It is distinct from exact symbol
+lookup, syntactic reference search, and lexical/full-text search. A query such as
+“where are credentials checked before an API request?” should retrieve relevant
+functions based on embeddings while returning ordinary source locations and
+symbol provenance.
+
+The semantic index is derived and optional. A provider adapter turns a query or
+code chunk into an embedding; neither model inference nor a network service is a
+dependency of structural parsing, storage, or ordinary queries. Do not make
+embeddings part of the AST hash or structural Merkle identity. Keep embedding
+identity scoped by provider, model and model revision, dimensions, input
+template, and chunker version so that vectors from incompatible configurations
+cannot be mixed.
+
+Chunk content identity should be reusable across commits when the canonical
+embedding input is unchanged. Store its source references separately: Git
+commit, path, source blob, language, AST hash, versioned AST selector, and
+resolved symbol key when available. One reusable chunk may therefore point to
+multiple locations. Search results must resolve back to a precise commit and
+code location; stale chunks must not leak across a requested revision.
+
+The retrieval flow is: select/construct symbol- or AST-based chunks, generate
+embeddings through the configured provider, persist vectors in a derived index,
+embed the natural-language query with the same model identity, retrieve nearest
+chunks under repository/commit/path filters, and resolve hits to symbols and AST
+context. Exact symbol lookup and semantic ranking can be combined as hybrid
+retrieval, with provenance and ranking source reported separately. Semantic
+search must not claim compiler-level symbol resolution unless a language
+analyzer supplied it.
+
+The current Turso crate is pinned to a pre-1.0 version. A test against the exact
+pinned release (`0.9.0-pre.6`) now verifies storing vectors in a local database
+and ranking results with cosine distance. This proves the exact-search path;
+this codebase has not demonstrated an approximate-nearest-neighbor index, so
+large-repository scaling still needs measurement. Keep the semantic index
+behind an adapter so a rebuildable derived backend can be selected from measured
+compatibility, latency, and storage results. The public facade can query stored
+vectors when the caller supplies an embedding, but FastCQ does not generate
+embeddings or expose a chunk-projection writer yet. The semantic store is opened
+on demand so structural-only consumers do not initialize that optional schema.
+
 Keep the semantic index in the same embedded database as the structural data for
 each repository. Its tables are optional and rebuildable. The structural reader
 can reconstruct an AST independently of the semantic analyzer. Create and
@@ -149,47 +194,48 @@ that explain the result. The semantic graph can contain cycles, so traversal
 tracks visited symbols and enforces depth and result limits. The structural DAG
 continues to represent reusable syntax independently.
 
-Vector search can add a separate derived index. Each result points to a specific
+Embedding search uses a separate derived index. Each result points to a specific
 occurrence or source chunk. Embeddings can be reused by exact model input and
 model/configuration version. For storage benchmarks, measure physical bytes for
 the structural database alone and with the semantic index enabled, using the
 same revisions and source scope. Measure analysis build and update cost alongside
-symbol lookup and impact latency. Include any vector index size separately.
+symbol lookup, semantic retrieval, and impact latency. Include vector index size
+separately.
 
-This section defines the target schema. The current implementation persists
-file-level ASTs and has yet to add revision identities or semantic tables.
+This section defines the target schema. The current implementation keeps the
+live worktree snapshot and Git-history data in separate logical stores in the
+same Turso file. Revision identities and parent links exist for history; the
+target revision-scoped semantic tables are not yet present.
 
 ## Deliberate limits
 
-- This PoC stores a compressed, deterministic preorder AST encoding, not a
+- FastCQ currently stores a compressed, deterministic preorder AST encoding, not a
   succinct tree or Merkle DAG of reusable nodes.
 - Deduplication occurs at whole-file structure granularity.
 - The structural profile drops comments and whitespace, but preserves leaf token
   text, including identifiers, operators, and literals.
 - Syntax-error nodes are indexed so an editor's temporarily incomplete buffer can
   still be represented.
-- Rust, Go, TypeScript/TSX, and JavaScript/JSX are enabled. History ingestion and
-  single-file historical lookup work; rename detection, symbol history, semantic
-  impact graphs, structural diffs, remote MCP, remote structural sync, and
-  lossless reconstruction are not implemented.
+- Rust, Go, Python, Java, C#, C, C++, TypeScript/TSX, JavaScript/JSX, and SQL
+  adapters are enabled. History ingestion and single-file historical lookup
+  work. Rust APIs expose bounded syntactic impact and per-file historical
+  structural diffs. Rename detection, persisted symbol history/impact
+  relations, semantic retrieval, remote structural sync, and persisted lossless
+  reconstruction are not implemented.
 
 ## Initial measurements
 
 See [`../../reports/maat-history.md`](../../reports/maat-history.md) for the first
 full-history run, physical file sizes after close, source-only Git object
-comparison, and a live MCP edit/restore check. The report distinguishes measured
+comparison, and a live file-listener edit/restore check. The report distinguishes measured
 facts from the outstanding storage objective: the current database is smaller
 than the whole Git pack, but larger than the packed Git objects for the indexed
 source files alone.
 
-## Run
+## Library integration
 
-```sh
-cargo run --bin fastcq-mcp -- --root /path/to/repository
-```
-
-The default database is `cqdb/codebase-v2.cqdb` under the repository root. Use
-`--db` to choose another location.
-
-The process speaks MCP over stdio; diagnostics go to stderr. MCP tools are
-`get_ast`, `get_commit_ast`, `stats`, and `refresh`.
+The embedding application chooses the repository root, database path, and
+listener lifecycle through the stable `FastCq` facade. `FastCq::watch_worktree`
+returns a Tokio task owned by the caller; query APIs expose owned facade types.
+Application services and storage adapters remain private implementation
+details. FastCQ has no standalone process or transport layer.

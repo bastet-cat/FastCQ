@@ -1,3 +1,5 @@
+> **Registro histórico:** os comandos e medições MCP abaixo pertencem a um harness anterior, já removido. O watcher de arquivos permanece como API da biblioteca.
+
 # FastCQ first full-history run: `maat`
 
 > **Engine correction:** this original run and the metrics below used the `libsql`
@@ -70,7 +72,7 @@ pack measured 9,256,417 bytes.
 The whole-repository comparison is not like-for-like: Git includes every tracked
 file type, while FastCQ indexes only the four supported source-language families.
 The source-only Git pack is the more relevant comparison for the indexed scope.
-On that baseline, this PoC **does not meet its storage-reduction objective**. The
+On that baseline, FastCQ **does not meet its storage-reduction objective**. The
 AST encoding discards comments and formatting but still occupies about 4.77 times
 the Git pack for those source blobs. The total `.git` comparison must not be
 presented as proof that structural storage is more compact than equivalent Git
@@ -195,7 +197,7 @@ An independent validator reran these checks and the Maat verification.
 
 ## Turso Database rerun
 
-The PoC was migrated to the official Rust `turso` crate (`0.9.0-pre.6`) and
+FastCQ was migrated to the official Rust `turso` crate (`0.9.0-pre.6`) and
 reindexed from a clean database. This is the first measurement in this report
 that actually uses the Turso Database engine; prior sections remain explicitly
 identified as libSQL results. The output is stored separately at
@@ -232,8 +234,10 @@ three-database tables and scope limitations.
 
 ## Remaining limitations
 
-- Symbol and reference queries cover only the current working tree. Historical
-  symbol history and compiler-resolved references are not implemented.
+- At the time of the recorded storage measurements, symbol and reference
+  queries covered only the current working tree. The current implementation now
+  persists Rust symbol/reference projections for reachable commits and exposes
+  exact-name history; compiler-resolved references remain unimplemented.
 - Impact traversal follows matching identifier spellings across files and can
   include false connections; structural diffs, directory-wide historical
   reconstruction, and complete tree-root verification are not implemented.
@@ -246,3 +250,43 @@ three-database tables and scope limitations.
   general schema migrations, adaptive checkpoint policy, or complete
   reachability-based garbage collection. Occurrence-table migration and database
   compaction are implemented and measured above.
+
+## Current FastCQ implementation run — 2026-11-27
+
+The previous sections retain measurements from earlier implementations. The
+table below records the current Rust workspace after replacing per-commit file
+materialization with compressed file-change packs and AST mappings by Git blob.
+
+| Metric | Current run |
+|---|---:|
+| Reachable commits | 405 |
+| Logical file states across history | 1,202,667 |
+| Unique Git blobs parsed into ASTs | 5,498 |
+| Source bytes parsed | 91,872,645 B |
+| Cold historical ingestion | 25,152 ms |
+| Throughput over parsed source bytes | 3,652,735 B/s |
+| Historical database including WAL | 90,133,152 B |
+| History plus current HEAD snapshot including WAL | 113,860,680 B |
+| Maat `.git` physical reference | 129,995,679 B |
+| Combined database as a share of `.git` | 87.6% |
+
+The combined database is 12.4% smaller than `.git` in this specific run. This
+is a size reference, not a lossless comparison: FastCQ stores ASTs for supported
+source files and structural metadata, while discarding formatting and comments
+in the selected profile. The previous per-commit materialization was
+747,672,336 B and took 114,997 ms; the current historical representation used
+90,133,152 B and took 25,152 ms, an 87.9% reduction in history storage and a
+78.1% reduction in elapsed time for this repository and environment.
+
+The AST query returned `cmd/maat/codebase_cmd.go` at HEAD and at the first commit
+containing that path, with distinct structural hashes and bounded output. The
+current-worktree no-op run scanned 746 source files (12,855,793 B), reused 745
+AST payloads, parsed zero files, and took 1,367 ms. Its current-only database
+was 20,742,864 B including WAL. Twenty warmed AST query samples measured p50
+337 µs, p95 425 µs, and p99/max 492 µs. CPU is unavailable from this harness.
+
+The up-to-date task statuses and acceptance gaps are recorded in
+[`implementation-validation.md`](implementation-validation.md). The baseline
+Turso/SQLite run uses synthetic BLOBs and is recorded in
+[`storage-engine-baseline.md`](storage-engine-baseline.md); it is not a
+production-schema comparison.

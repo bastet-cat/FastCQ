@@ -1,18 +1,18 @@
-# ADR 0001: Live indexing and Git history in the FastCQ PoC
+# ADR 0001: Live indexing and Git history in FastCQ
 
 ## Status
 
-Accepted for the first experiment.
+Accepted for the initial product architecture.
 
 ## Decision
 
 Use Tree-sitter to create deterministic structural encodings for Rust, Go,
 TypeScript/TSX, and JavaScript/JSX, BLAKE3 content identities,
 Zstandard-compressed payloads, and a local Turso Database
-file. The primary PoC must ingest the complete reachable Git history and
+file. FastCQ ingests the complete reachable Git history and
 measure cold mapping throughput and physical storage against Git. Keep a live
-filesystem listener for uncommitted edits during an agent session, exposed with
-selective file AST and statistics over MCP stdio.
+filesystem listener in the Rust library for uncommitted edits. The embedding
+application controls its lifecycle and consumes the library's query APIs.
 
 ## Rationale
 

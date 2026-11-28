@@ -73,3 +73,9 @@ cargo clippy --all-targets -- -D warnings
 
 Storage and ingestion measurement harnesses are development targets under
 `benches/`; they are not shipped as product executables.
+
+## License
+
+FastCQ is distributed under the MIT License. Turso Database is an upstream
+dependency; its authorship and license are recorded in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

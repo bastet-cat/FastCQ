@@ -1,5 +1,3 @@
-> **Registro histórico:** as medições identificadas como MCP foram coletadas com um harness anterior, já removido; elas documentam a linha de base e não uma interface distribuída pelo produto.
-
 # Comparativo de armazenamento e indexação: Turso, libSQL e PostgreSQL
 
 Data da consolidação: 2026-11-27  
@@ -11,7 +9,7 @@ HEAD observado: `0922d21a0f6951364d80661145998038fd546a27`
 | Banco | O que foi medido | Tamanho registrado | Tempo de indexação registrado | Consultas de símbolos | CPU / memória |
 |---|---|---:|---:|---|---|
 | **Turso Database** (`turso` crate `0.9.0-pre.6`) | Histórico de 405 commits e índice da working tree atual: 740 arquivos, 1.277.800 ocorrências | **151.788.048 B** (base + WAL; 144,71 MiB) | Histórico: **19,315 s**, 4.838.313 B/s. Varredura inicial atual: **74,764 s**. Processo completo: **94,14 s** | Não medido nesta rodada | Processo completo: **92,52 s CPU user**, 1,03 s system; pico **702.060 KiB RSS** (~686 MiB) |
-| **libSQL** (`libsql` crate `0.10`) | Mesmo histórico e índice atual do Maat, em execução anterior | **95.236.096 B** fechado após compactação/VACUUM (90,8 MiB). Histórico sem índice: 44.134.400 B | Histórico: **20,211 s**, 4.623.820 B/s. Tempo da primeira varredura da working tree não foi isolado | Medido por MCP em processo aquecido; detalhes abaixo | Não medido de forma comparável |
+| **libSQL** (`libsql` crate `0.10`) | Mesmo histórico e índice atual do Maat, em execução anterior | **95.236.096 B** fechado após compactação/VACUUM (90,8 MiB). Histórico sem índice: 44.134.400 B | Histórico: **20,211 s**, 4.623.820 B/s. Tempo da primeira varredura da working tree não foi isolado | Medição aquecida de execução anterior; não é medida da API atual | Não medido de forma comparável |
 | **PostgreSQL do Maat** | Snapshot atual do Maat em um banco compartilhado por vários repositórios; não contém o histórico Git completo | **311.022.869 B** de payload atribuível ao snapshot do Maat (296,6 MiB), sem tamanho físico atribuível por repositório. Banco global: 3.830.205.587 B (3,57 GiB) | Não há duração controlada registrada. O relato do operador é de indexações que duram minutos e expiram retries; não é benchmark instrumentado | Não medido nesta rodada | Não medido nesta rodada |
 
 **Leitura correta:** o novo resultado de Turso é uma execução real com o engine Turso e substitui qualquer afirmação de que o resultado anterior fosse Turso. As execuções de Turso e libSQL têm o mesmo escopo funcional aproximado, mas diferem no schema e na possibilidade de compactação física; portanto a diferença de tamanho **não isola o efeito do engine**. PostgreSQL representa outro modelo e outro escopo. Os dados disponíveis não permitem declarar um vencedor de desempenho entre os três.
@@ -63,13 +61,13 @@ O throughput acima é calculado sobre os bytes de blobs processados na fase de h
 
 | Consulta / medida | Turso Database | libSQL | PostgreSQL do Maat |
 |---|---|---|---|
-| Busca de declaração exata `Serve` | Não medida | p50 **0,068 ms**, p95 0,179 ms, máximo 0,243 ms; MCP aquecido, 30 chamadas | Não medida |
-| Busca de ocorrência frequente `err`, limite 100 resultados | Não medida | p50 **2,042 ms**, p95 6,770 ms, máximo 9,013 ms; MCP aquecido, 30 chamadas | Não medida |
+| Busca de declaração exata `Serve` | Não medida | p50 **0,068 ms**, p95 0,179 ms, máximo 0,243 ms; harness anterior aquecido, 30 chamadas | Não medida |
+| Busca de ocorrência frequente `err`, limite 100 resultados | Não medida | p50 **2,042 ms**, p95 6,770 ms, máximo 9,013 ms; harness anterior aquecido, 30 chamadas | Não medida |
 | Árvore de impacto sintático de `Serve`, profundidade 2, limite 30 | Não medida | p50 **1,399 ms**, máximo 2,023 ms; 5 chamadas | Não medida |
 | Leitura histórica de AST: mudança exata no arquivo | Não medida nesta comparação de símbolos | p50 0,384 ms, p95 0,495 ms | Não medida |
 | Leitura histórica de AST: HEAD herdando estado por 319 commits | Não medida nesta comparação de símbolos | p50 0,777 ms, p95 0,910 ms | Não aplicável ao snapshot corrente |
 
-As latências libSQL incluem round trip MCP e serialização JSON. São medições aquecidas, com poucas amostras; não são uma suíte de benchmark estável nem podem ser transferidas para Turso. Ainda falta executar a mesma carga nos três bancos e medir p50/p95/p99, CPU e memória sob condições controladas.
+As latências libSQL incluem transporte e serialização do harness usado na execução anterior. São medições aquecidas, com poucas amostras; não são uma suíte de benchmark estável, não medem a API Rust atual nem podem ser transferidas para Turso. Ainda falta executar a mesma carga nos três bancos e medir p50/p95/p99, CPU e memória sob condições controladas.
 
 ## Referência Git — apenas contexto de tamanho
 
@@ -91,18 +89,10 @@ Esses escopos preservam conteúdos diferentes. O pack dos blobs é lossless; a b
 | WAL Turso correspondente (contabilizado no tamanho) | `/home/euclidesokamoto/projects/maat/cqdb/codebase-turso-v1.cqdb-wal` |
 | Base libSQL anterior | `/home/euclidesokamoto/projects/maat/cqdb/codebase-v2.cqdb` |
 | Relatório de execução histórica original (agora rotulado como libSQL) | `reports/maat-history.md` |
-| ADR que corrige a escolha do engine | `docs/architecture/adr/0002-use-turso-database-engine.md` |
+| Engine declarado pela crate | `turso` `0.9.0-pre.6`; licença MIT upstream |
 
-Reabertura/idempotência verificada com:
+As medições de reabertura e idempotência foram obtidas em uma execução anterior. Reproduzi-las exige um consumidor Rust usando a fachada pública atual; o antigo comando de harness não faz parte do produto.
 
-```sh
-target/release/fastcq-mcp \
-  --root /home/euclidesokamoto/projects/maat \
-  --db /home/euclidesokamoto/projects/maat/cqdb/codebase-turso-v1.cqdb \
-  --ingest-only
-```
-
-Resultado: 405 commits preservados, 740 arquivos indexados, `changed=0`, 1.277.800 ocorrências, 5.638 estruturas únicas e 151.788.048 B para `.cqdb` + WAL.
 
 ## Próxima validação necessária
 

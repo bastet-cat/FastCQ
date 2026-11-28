@@ -36,13 +36,12 @@ planned protocol uploads and verifies immutable objects first, publishes
 structural refs only after the corresponding Git refs are accepted, and
 persists an idempotent `pending` state if one side succeeds and the other fails.
 It must also define ref leases/conflict handling, authentication, resumption,
-format compatibility, retention, and garbage collection. See
-[`adr/0003-remote-structural-sync.md`](adr/0003-remote-structural-sync.md).
+format compatibility, retention, and garbage collection. The product scope
+records the remaining protocol requirements and validation work.
 
 This remote is a replication/recovery direction, not part of the local
 acceptance gate. The local index remains usable and rebuildable without a remote
-service. The ADR lists the correctness and transfer benchmarks required before
-production use.
+service. Correctness and transfer benchmarks are required before production use.
 
 ## Measurements and definitions
 

@@ -74,7 +74,7 @@ jobs:
               tag="$version.$short_sha"
             fi
           else
-            tag="$version-rc$short_sha"
+            tag="$version-rc.$short_sha"
           fi
 
           # A retry is safe only when an existing tag/release points to this commit.

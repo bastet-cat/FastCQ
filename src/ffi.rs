@@ -213,11 +213,12 @@ pub unsafe extern "C" fn fastcq_watch_start(
         call_handle(handle, |handle| {
             let repository_root = read_utf8(repository_root, "repository_root")?;
             let id = handle.next_watcher_id.fetch_add(1, Ordering::Relaxed);
-            let task = handle.runtime.block_on(async {
+            let task = {
+                let _runtime = handle.runtime.enter();
                 handle
                     .client
                     .watch_worktree(repository_root, IndexOptions::default())
-            });
+            };
             let mut watchers = handle
                 .watchers
                 .lock()

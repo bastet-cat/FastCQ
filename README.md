@@ -32,8 +32,12 @@ use fastcq::{FastCq, FastCqConfig};
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let repository = PathBuf::from("/path/to/repository");
-    let database = PathBuf::from("/path/to/storage/codebase.cqdb");
-    let fastcq = FastCq::open(FastCqConfig::new(database)).await?;
+    let index_storage_root = PathBuf::from("/path/to/storage");
+    let database = index_storage_root.join("provider/owner/codebase.cqdb");
+    let fastcq = FastCq::open(
+        FastCqConfig::new(database).with_index_storage_root(index_storage_root),
+    )
+    .await?;
     fastcq.index_worktree(&repository, "current-worktree").await?;
     Ok(())
 }
@@ -43,6 +47,9 @@ The public API intentionally hides application modules and storage adapters.
 Use `FastCq::index_worktree` for a working tree and `FastCq::index_git_history`
 for commits reachable from local Git refs. Query methods return owned facade
 types and do not require callers to depend on Turso or Tree-sitter types.
+
+For Go consumers, [`bindings/go`](bindings/go/README.md) provides a cgo wrapper
+and native Linux/macOS builds for amd64 and arm64.
 
 ## Storage and history
 

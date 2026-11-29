@@ -5,7 +5,7 @@ use crate::{
         historical_indexing::{HistoricalIndexRun, index_git_history_with_options},
         indexing::{
             IndexingOptions as InternalIndexingOptions, SqlDialect as InternalSqlDialect,
-            index_worktree_measured_with_options, watch_worktree_with_options,
+            index_worktree_measured_with_options,
         },
         query::{
             AstQueryResult, HistoricalAstQueryResult, StructuralSearchResult,
@@ -34,21 +34,43 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FastCqConfig {
     database_path: PathBuf,
+    index_storage_root: PathBuf,
 }
 
 impl FastCqConfig {
     /// Creates a configuration for the database at `database_path`.
     #[must_use]
     pub fn new(database_path: impl Into<PathBuf>) -> Self {
+        let database_path = database_path.into();
+        let index_storage_root = database_path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
         Self {
-            database_path: database_path.into(),
+            database_path,
+            index_storage_root,
         }
+    }
+
+    /// Sets the root directory used by the embedding application for indexes.
+    /// The watcher ignores filesystem events under this directory.
+    #[must_use]
+    pub fn with_index_storage_root(mut self, root: impl Into<PathBuf>) -> Self {
+        self.index_storage_root = root.into();
+        self
     }
 
     /// Returns the database path selected by the embedding application.
     #[must_use]
     pub fn database_path(&self) -> &Path {
         &self.database_path
+    }
+
+    /// Returns the root directory used by the embedding application for indexes.
+    #[must_use]
+    pub fn index_storage_root(&self) -> &Path {
+        &self.index_storage_root
     }
 }
 
@@ -498,6 +520,7 @@ pub struct FastCq {
     semantics: tokio::sync::OnceCell<TursoSemanticStore>,
     repositories: TursoRepositoryStore,
     database_path: PathBuf,
+    index_storage_root: PathBuf,
 }
 
 impl FastCq {
@@ -529,6 +552,7 @@ impl FastCq {
             semantics: tokio::sync::OnceCell::new(),
             repositories,
             database_path: config.database_path,
+            index_storage_root: config.index_storage_root,
         })
     }
 
@@ -536,6 +560,12 @@ impl FastCq {
     #[must_use]
     pub fn database_path(&self) -> &Path {
         &self.database_path
+    }
+
+    /// Returns the root directory used by the embedding application for indexes.
+    #[must_use]
+    pub fn index_storage_root(&self) -> &Path {
+        &self.index_storage_root
     }
 
     /// Indexes and atomically publishes the supported files in a worktree.
@@ -597,13 +627,19 @@ impl FastCq {
         options: IndexOptions,
     ) -> tokio::task::JoinHandle<Result<(), FastCqError>> {
         let snapshots = Arc::clone(&self.snapshots);
+        let index_storage_root = self.index_storage_root.clone();
         let repository_root = repository_root.into();
         tokio::spawn(async move {
-            watch_worktree_with_options(snapshots, repository_root, options.into_internal())
-                .await
-                .map_err(|error| {
-                    FastCqError::from_source(FastCqErrorKind::Indexing, "watch_worktree", error)
-                })
+            crate::application::indexing::watch_worktree_with_index_storage_root(
+                snapshots,
+                repository_root,
+                index_storage_root,
+                options.into_internal(),
+            )
+            .await
+            .map_err(|error| {
+                FastCqError::from_source(FastCqErrorKind::Indexing, "watch_worktree", error)
+            })
         })
     }
 

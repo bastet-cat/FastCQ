@@ -1,4 +1,5 @@
 /target
+/bindings/go/lib/
 *.cqdb
 *.cqdb-shm
 *.cqdb-wal

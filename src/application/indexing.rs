@@ -12,7 +12,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     io::Cursor,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -461,9 +461,26 @@ pub async fn watch_worktree_with_options(
     repository_root: impl AsRef<Path>,
     options: IndexingOptions,
 ) -> Result<()> {
-    watch_worktree_with_shared_lock(
+    let index_storage_root = store
+        .database_path()
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+    watch_worktree_with_index_storage_root(store, repository_root, index_storage_root, options)
+        .await
+}
+
+pub async fn watch_worktree_with_index_storage_root(
+    store: Arc<TursoSnapshotStore>,
+    repository_root: impl AsRef<Path>,
+    index_storage_root: impl AsRef<Path>,
+    options: IndexingOptions,
+) -> Result<()> {
+    watch_worktree_with_shared_lock_and_index_storage_root(
         store,
         repository_root,
+        index_storage_root,
         options,
         Arc::new(tokio::sync::Mutex::new(())),
     )
@@ -478,14 +495,41 @@ pub async fn watch_worktree_with_shared_lock(
     options: IndexingOptions,
     operation_lock: Arc<tokio::sync::Mutex<()>>,
 ) -> Result<()> {
+    let index_storage_root = store
+        .database_path()
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+    watch_worktree_with_shared_lock_and_index_storage_root(
+        store,
+        repository_root,
+        index_storage_root,
+        options,
+        operation_lock,
+    )
+    .await
+}
+
+async fn watch_worktree_with_shared_lock_and_index_storage_root(
+    store: Arc<TursoSnapshotStore>,
+    repository_root: impl AsRef<Path>,
+    index_storage_root: impl AsRef<Path>,
+    options: IndexingOptions,
+    operation_lock: Arc<tokio::sync::Mutex<()>>,
+) -> Result<()> {
     // Reject configuration errors before entering the retrying startup loop.
     options.validate()?;
     use notify::Watcher;
     let root = fs::canonicalize(repository_root.as_ref())?;
+    let index_storage_root = fs::canonicalize(index_storage_root.as_ref())
+        .unwrap_or_else(|_| absolute_path(index_storage_root.as_ref()));
     let (sender, mut receiver) = mpsc::channel(256);
     let database_path = store.database_path().to_path_buf();
     let mut watcher = notify::recommended_watcher(move |event| {
-        if !event_is_database_file(&event, &database_path) {
+        if !event_is_database_file(&event, &database_path)
+            && !event_is_under_directory(&event, &index_storage_root)
+        {
             let _ = sender.blocking_send(event);
         }
     })
@@ -651,6 +695,21 @@ fn event_is_database_file(event: &notify::Result<notify::Event>, database_path: 
                             .unwrap_or_default()
                     ))
         })
+}
+
+fn event_is_under_directory(event: &notify::Result<notify::Event>, directory: &Path) -> bool {
+    let Ok(event) = event else { return false };
+    !event.paths.is_empty() && event.paths.iter().all(|path| path.starts_with(directory))
+}
+
+fn absolute_path(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    }
 }
 
 #[cfg(test)]

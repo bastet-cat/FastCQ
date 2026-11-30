@@ -12,6 +12,7 @@
 mod application;
 mod diff_domain;
 mod facade;
+mod ffi;
 pub use facade::{
     AstDocument, AstNode, FastCq, FastCqConfig, FastCqError, FastCqErrorKind,
     HistoricalAstDocument, HistoricalIndexSummary, IndexOptions, IndexingSummary, RemoteInfo,

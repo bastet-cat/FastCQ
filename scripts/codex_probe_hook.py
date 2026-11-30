@@ -51,7 +51,10 @@ def emit(payload: dict[str, object], output: TextIO = sys.stdout) -> None:
     output.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
 
-def handle_event(event: dict[str, object], runner: Runner = run_gate) -> dict[str, object]:
+def handle_event(event: object, runner: Runner = run_gate) -> dict[str, object]:
+    if not isinstance(event, dict):
+        return {"systemMessage": "FastCQ hook received an invalid event shape."}
+
     root = repository_root(str(event.get("cwd") or "."))
     if root is None or not is_fastcq(root):
         return {"continue": True}
@@ -86,7 +89,7 @@ def handle_event(event: dict[str, object], runner: Runner = run_gate) -> dict[st
 def main(input_stream: TextIO = sys.stdin, output_stream: TextIO = sys.stdout) -> int:
     try:
         event = json.load(input_stream)
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, OSError, UnicodeError):
         emit({"systemMessage": "FastCQ hook received invalid event JSON."}, output_stream)
         return 0
     emit(handle_event(event), output_stream)

@@ -5,6 +5,9 @@ edition = "2024"
 license = "MIT"
 description = "Rust library for indexing and querying versioned codebase structure"
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
 anyhow = "1"
 blake3 = "1"

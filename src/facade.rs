@@ -5,7 +5,7 @@ use crate::{
         historical_indexing::{HistoricalIndexRun, index_git_history_with_options},
         indexing::{
             IndexingOptions as InternalIndexingOptions, SqlDialect as InternalSqlDialect,
-            index_worktree_measured_with_options, watch_worktree_with_options,
+            index_worktree_measured_with_options,
         },
         query::{
             AstQueryResult, HistoricalAstQueryResult, StructuralSearchResult,
@@ -34,21 +34,43 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FastCqConfig {
     database_path: PathBuf,
+    index_storage_root: PathBuf,
 }
 
 impl FastCqConfig {
     /// Creates a configuration for the database at `database_path`.
     #[must_use]
     pub fn new(database_path: impl Into<PathBuf>) -> Self {
+        let database_path = database_path.into();
+        let index_storage_root = database_path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
         Self {
-            database_path: database_path.into(),
+            database_path,
+            index_storage_root,
         }
+    }
+
+    /// Sets the root directory used by the embedding application for indexes.
+    /// The watcher ignores filesystem events under this directory.
+    #[must_use]
+    pub fn with_index_storage_root(mut self, root: impl Into<PathBuf>) -> Self {
+        self.index_storage_root = root.into();
+        self
     }
 
     /// Returns the database path selected by the embedding application.
     #[must_use]
     pub fn database_path(&self) -> &Path {
         &self.database_path
+    }
+
+    /// Returns the root directory used by the embedding application for indexes.
+    #[must_use]
+    pub fn index_storage_root(&self) -> &Path {
+        &self.index_storage_root
     }
 }
 
@@ -72,6 +94,7 @@ pub struct FastCqError {
     kind: FastCqErrorKind,
     operation: &'static str,
     message: String,
+    source: Option<anyhow::Error>,
 }
 
 impl FastCqError {
@@ -84,6 +107,21 @@ impl FastCqError {
             kind,
             operation,
             message: error.to_string(),
+            source: None,
+        }
+    }
+
+    fn from_source(
+        kind: FastCqErrorKind,
+        operation: &'static str,
+        error: impl Into<anyhow::Error>,
+    ) -> Self {
+        let source = error.into();
+        Self {
+            kind,
+            operation,
+            message: source.to_string(),
+            source: Some(source),
         }
     }
 
@@ -110,7 +148,31 @@ impl fmt::Display for FastCqError {
     }
 }
 
-impl std::error::Error for FastCqError {}
+impl std::error::Error for FastCqError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.source.as_ref().map(|source| source.root_cause())
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::{FastCqError, FastCqErrorKind};
+    use std::error::Error;
+
+    #[test]
+    fn propagated_errors_keep_their_source_chain() {
+        let error = FastCqError::from_source(
+            FastCqErrorKind::Storage,
+            "open",
+            std::io::Error::other("database unavailable"),
+        );
+
+        assert_eq!(
+            error.source().map(ToString::to_string).as_deref(),
+            Some("database unavailable")
+        );
+    }
+}
 
 /// Options for indexing a working tree.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -408,7 +470,7 @@ impl WorktreeDescriptor {
             )
         })?;
         let path = CheckoutPath::new(path.to_owned()).map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::InvalidInput, "worktree", error)
+            FastCqError::from_source(FastCqErrorKind::InvalidInput, "worktree", error)
         })?;
         Ok(WorktreeRecord {
             path,
@@ -458,6 +520,7 @@ pub struct FastCq {
     semantics: tokio::sync::OnceCell<TursoSemanticStore>,
     repositories: TursoRepositoryStore,
     database_path: PathBuf,
+    index_storage_root: PathBuf,
 }
 
 impl FastCq {
@@ -476,19 +539,20 @@ impl FastCq {
         };
         let snapshots = TursoSnapshotStore::open(path)
             .await
-            .map_err(|error| FastCqError::from_error(FastCqErrorKind::Storage, "open", error))?;
+            .map_err(|error| FastCqError::from_source(FastCqErrorKind::Storage, "open", error))?;
         let repositories = TursoRepositoryStore::open(path)
             .await
-            .map_err(|error| FastCqError::from_error(FastCqErrorKind::Storage, "open", error))?;
+            .map_err(|error| FastCqError::from_source(FastCqErrorKind::Storage, "open", error))?;
         let history = TursoHistoryStore::open(path)
             .await
-            .map_err(|error| FastCqError::from_error(FastCqErrorKind::Storage, "open", error))?;
+            .map_err(|error| FastCqError::from_source(FastCqErrorKind::Storage, "open", error))?;
         Ok(Self {
             snapshots: Arc::new(snapshots),
             history,
             semantics: tokio::sync::OnceCell::new(),
             repositories,
             database_path: config.database_path,
+            index_storage_root: config.index_storage_root,
         })
     }
 
@@ -496,6 +560,12 @@ impl FastCq {
     #[must_use]
     pub fn database_path(&self) -> &Path {
         &self.database_path
+    }
+
+    /// Returns the root directory used by the embedding application for indexes.
+    #[must_use]
+    pub fn index_storage_root(&self) -> &Path {
+        &self.index_storage_root
     }
 
     /// Indexes and atomically publishes the supported files in a worktree.
@@ -531,7 +601,7 @@ impl FastCq {
         )
         .await
         .map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::Indexing, "index_worktree", error)
+            FastCqError::from_source(FastCqErrorKind::Indexing, "index_worktree", error)
         })?;
         Ok(IndexingSummary {
             generation: run.candidate.generation,
@@ -557,13 +627,19 @@ impl FastCq {
         options: IndexOptions,
     ) -> tokio::task::JoinHandle<Result<(), FastCqError>> {
         let snapshots = Arc::clone(&self.snapshots);
+        let index_storage_root = self.index_storage_root.clone();
         let repository_root = repository_root.into();
         tokio::spawn(async move {
-            watch_worktree_with_options(snapshots, repository_root, options.into_internal())
-                .await
-                .map_err(|error| {
-                    FastCqError::from_error(FastCqErrorKind::Indexing, "watch_worktree", error)
-                })
+            crate::application::indexing::watch_worktree_with_index_storage_root(
+                snapshots,
+                repository_root,
+                index_storage_root,
+                options.into_internal(),
+            )
+            .await
+            .map_err(|error| {
+                FastCqError::from_source(FastCqErrorKind::Indexing, "watch_worktree", error)
+            })
         })
     }
 
@@ -581,7 +657,7 @@ impl FastCq {
     ) -> Result<Option<SymbolSearch>, FastCqError> {
         find_current_symbol(self.snapshots.as_ref(), name, limit)
             .await
-            .map_err(|error| FastCqError::from_error(FastCqErrorKind::Query, "find_symbol", error))
+            .map_err(|error| FastCqError::from_source(FastCqErrorKind::Query, "find_symbol", error))
             .map(|result| result.map(symbol_search_from_result))
     }
 
@@ -598,7 +674,7 @@ impl FastCq {
         let result = get_current_ast(self.snapshots.as_ref(), path, max_nodes)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::Query, "get_current_ast", error)
+                FastCqError::from_source(FastCqErrorKind::Query, "get_current_ast", error)
             })?;
         result.map(convert_ast_result).transpose()
     }
@@ -615,12 +691,12 @@ impl FastCq {
         max_nodes: usize,
     ) -> Result<Option<HistoricalAstDocument>, FastCqError> {
         let commit = CommitId::parse(commit.to_owned()).map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::InvalidInput, "get_historical_ast", error)
+            FastCqError::from_source(FastCqErrorKind::InvalidInput, "get_historical_ast", error)
         })?;
         get_historical_ast(&self.history, &commit, path, max_nodes)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::Query, "get_historical_ast", error)
+                FastCqError::from_source(FastCqErrorKind::Query, "get_historical_ast", error)
             })?
             .map(convert_historical_ast_result)
             .transpose()
@@ -641,7 +717,7 @@ impl FastCq {
             index_git_history_with_options(repository_root, &self.history, options.into_internal())
                 .await
                 .map_err(|error| {
-                    FastCqError::from_error(FastCqErrorKind::Indexing, "index_git_history", error)
+                    FastCqError::from_source(FastCqErrorKind::Indexing, "index_git_history", error)
                 })?;
         Ok(historical_summary(run))
     }
@@ -659,7 +735,7 @@ impl FastCq {
         get_current_subtree(self.snapshots.as_ref(), path, selector, max_nodes)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::Query, "get_current_subtree", error)
+                FastCqError::from_source(FastCqErrorKind::Query, "get_current_subtree", error)
             })?
             .map(|result| {
                 Ok(SubtreeDocument {
@@ -687,7 +763,7 @@ impl FastCq {
         search_current_structure(self.snapshots.as_ref(), node_type, limit)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::Query, "search_structure", error)
+                FastCqError::from_source(FastCqErrorKind::Query, "search_structure", error)
             })
             .map(|result| result.map(structural_matches_from_result))
     }
@@ -699,7 +775,7 @@ impl FastCq {
     pub async fn verify_current(&self) -> Result<usize, FastCqError> {
         verify_current_snapshot(self.snapshots.as_ref())
             .await
-            .map_err(|error| FastCqError::from_error(FastCqErrorKind::Storage, "verify", error))
+            .map_err(|error| FastCqError::from_source(FastCqErrorKind::Storage, "verify", error))
     }
 
     /// Searches an already indexed semantic projection for one embedding profile.
@@ -730,7 +806,7 @@ impl FastCq {
                     )
                 })?;
                 TursoSemanticStore::open(path).await.map_err(|error| {
-                    FastCqError::from_error(FastCqErrorKind::Storage, "search_semantic", error)
+                    FastCqError::from_source(FastCqErrorKind::Storage, "search_semantic", error)
                 })
             })
             .await?;
@@ -741,7 +817,7 @@ impl FastCq {
         )
         .await
         .map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::Semantic, "search_semantic", error)
+            FastCqError::from_source(FastCqErrorKind::Semantic, "search_semantic", error)
         })
         .map(|result| result.map(semantic_results_from_result))
     }
@@ -758,13 +834,13 @@ impl FastCq {
         let worktree = worktree.into_record()?;
         let id = RepositoryId::generate_local();
         self.repositories.register(&id).await.map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::Storage, "create_repository", error)
+            FastCqError::from_source(FastCqErrorKind::Storage, "create_repository", error)
         })?;
         self.repositories
             .register_worktree(&id, &worktree)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::Storage, "create_repository", error)
+                FastCqError::from_source(FastCqErrorKind::Storage, "create_repository", error)
             })?;
         self.repository_info(id.as_str()).await?.ok_or_else(|| {
             FastCqError::from_error(
@@ -788,13 +864,13 @@ impl FastCq {
         remote_url: &str,
     ) -> Result<RepositoryInfo, FastCqError> {
         let id = RepositoryId::new(repository_id.to_owned()).map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::InvalidInput, "associate_remote", error)
+            FastCqError::from_source(FastCqErrorKind::InvalidInput, "associate_remote", error)
         })?;
         self.repositories
             .associate_remote(&id, remote_url)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::InvalidInput, "associate_remote", error)
+                FastCqError::from_source(FastCqErrorKind::InvalidInput, "associate_remote", error)
             })?;
         self.repository_info(repository_id).await?.ok_or_else(|| {
             FastCqError::from_error(
@@ -816,7 +892,7 @@ impl FastCq {
         worktree: WorktreeDescriptor,
     ) -> Result<RepositoryInfo, FastCqError> {
         let id = RepositoryId::new(repository_id.to_owned()).map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::InvalidInput, "register_worktree", error)
+            FastCqError::from_source(FastCqErrorKind::InvalidInput, "register_worktree", error)
         })?;
         if self.repository_info(repository_id).await?.is_none() {
             return Err(FastCqError::from_error(
@@ -830,7 +906,7 @@ impl FastCq {
             .register_worktree(&id, &worktree)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::Storage, "register_worktree", error)
+                FastCqError::from_source(FastCqErrorKind::Storage, "register_worktree", error)
             })?;
         self.repository_info(repository_id).await?.ok_or_else(|| {
             FastCqError::from_error(
@@ -855,7 +931,7 @@ impl FastCq {
         worktree: WorktreeDescriptor,
     ) -> Result<RepositoryInfo, FastCqError> {
         let id = RepositoryId::new(repository_id.to_owned()).map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::InvalidInput, "reconnect_worktree", error)
+            FastCqError::from_source(FastCqErrorKind::InvalidInput, "reconnect_worktree", error)
         })?;
         let worktree = worktree.into_record()?;
         let previous = previous_path
@@ -868,7 +944,7 @@ impl FastCq {
                     )
                 })?;
                 CheckoutPath::new(path.to_owned()).map_err(|error| {
-                    FastCqError::from_error(
+                    FastCqError::from_source(
                         FastCqErrorKind::InvalidInput,
                         "reconnect_worktree",
                         error,
@@ -901,13 +977,13 @@ impl FastCq {
         repository_id: &str,
     ) -> Result<Option<RepositoryInfo>, FastCqError> {
         let id = RepositoryId::new(repository_id.to_owned()).map_err(|error| {
-            FastCqError::from_error(FastCqErrorKind::InvalidInput, "repository_info", error)
+            FastCqError::from_source(FastCqErrorKind::InvalidInput, "repository_info", error)
         })?;
         self.repositories
             .load(&id)
             .await
             .map_err(|error| {
-                FastCqError::from_error(FastCqErrorKind::Storage, "repository_info", error)
+                FastCqError::from_source(FastCqErrorKind::Storage, "repository_info", error)
             })
             .map(|record| record.map(repository_info_from_record))
     }

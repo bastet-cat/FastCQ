@@ -4,6 +4,7 @@
 //! not persist symbol graphs and never claims compiler-level resolution.
 
 use crate::{
+    application::MAX_RESPONSE_BYTES,
     application::indexing::{IndexingOptions, supported_source_paths},
     impact_domain::{ImpactLimits, ImpactResult},
     snapshot_storage::TursoSnapshotStore,
@@ -20,7 +21,6 @@ const MAX_SOURCE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_DEFINITIONS: usize = 64;
 const MAX_AGGREGATE_NODES: usize = 1_000;
 const MAX_AGGREGATE_EDGES: usize = 2_000;
-const MAX_RESPONSE_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImpactQueryLimits {

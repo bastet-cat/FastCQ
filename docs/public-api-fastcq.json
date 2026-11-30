@@ -65,6 +65,7 @@
     "get_historical_ast",
     "include_path",
     "index_git_history",
+    "index_storage_root",
     "index_worktree",
     "index_worktree_with_options",
     "kind",
@@ -78,6 +79,7 @@
     "search_structure",
     "verify_current",
     "watch_worktree",
+    "with_index_storage_root",
     "with_sql_dialect",
     "with_state"
   ]

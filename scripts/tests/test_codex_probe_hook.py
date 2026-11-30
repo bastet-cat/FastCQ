@@ -63,6 +63,14 @@ class CodexProbeHookTests(unittest.TestCase):
         runner.assert_not_called()
         self.assertEqual(result, {"continue": True})
 
+    def test_non_object_event_is_rejected_without_running_a_gate(self) -> None:
+        runner = Mock()
+
+        result = handle_event(["not", "an", "event"], runner)
+
+        runner.assert_not_called()
+        self.assertEqual(result, {"systemMessage": "FastCQ hook received an invalid event shape."})
+
 
 if __name__ == "__main__":
     unittest.main()

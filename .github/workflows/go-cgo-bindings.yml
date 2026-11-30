@@ -20,6 +20,8 @@ jobs:
   build:
     name: ${{ matrix.goos }}-${{ matrix.goarch }}
     runs-on: ${{ matrix.runner }}
+    env:
+      CGO_LDFLAGS_ALLOW: '-Wl,-rpath,@loader_path'
     strategy:
       fail-fast: false
       matrix:
@@ -53,8 +55,18 @@ jobs:
         env:
           CGO_ENABLED: '1'
         run: go build ./...
+      - name: Package fastcq-git with its native library
+        working-directory: bindings/go
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          set -euo pipefail
+          package_dir="dist/fastcq-git-${{ matrix.goos }}-${{ matrix.goarch }}"
+          mkdir -p "$package_dir"
+          go build -o "$package_dir/fastcq-git" ./cmd/fastcq-git
+          cp "lib/${{ matrix.goos }}_${{ matrix.goarch }}"/* "$package_dir/"
       - uses: actions/upload-artifact@v4
         with:
-          name: fastcq-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: bindings/go/lib/${{ matrix.goos }}_${{ matrix.goarch }}/*
+          name: fastcq-git-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: bindings/go/dist/fastcq-git-${{ matrix.goos }}-${{ matrix.goarch }}
           if-no-files-found: error

@@ -200,6 +200,40 @@ pub unsafe extern "C" fn fastcq_index_worktree(
     }
 }
 
+/// Indexes history reachable from the repository's local Git refs.
+///
+/// # Safety
+/// `handle` must be live; `repository_root` must be a valid NUL-terminated UTF-8 string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fastcq_index_git_history(
+    handle: *mut FastCqFfiHandle,
+    repository_root: *const c_char,
+) -> *mut c_char {
+    unsafe {
+        call_handle(handle, |handle| {
+            let repository_root = read_utf8(repository_root, "repository_root")?;
+            let result = handle
+                .runtime
+                .block_on(
+                    handle
+                        .client
+                        .index_git_history(Path::new(&repository_root), IndexOptions::default()),
+                )
+                .map_err(|error| error.to_string())?;
+            Ok(json!({
+                "reachable_commits": result.reachable_commits,
+                "file_states": result.file_states,
+                "parsed_blobs": result.parsed_blobs,
+                "reused_blob_states": result.reused_blob_states,
+                "excluded_files": result.excluded_files,
+                "source_bytes": result.source_bytes,
+                "symbol_projections": result.symbol_projections,
+                "elapsed_micros": result.elapsed_micros,
+            }))
+        })
+    }
+}
+
 /// Starts a watcher and returns its numeric ID in a JSON response envelope.
 ///
 /// # Safety

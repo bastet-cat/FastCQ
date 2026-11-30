@@ -53,6 +53,18 @@ type IndexingSummary struct {
 	ElapsedMicros uint64 `json:"elapsed_micros"`
 }
 
+// HistoricalIndexingSummary describes indexing of commits reachable from local refs.
+type HistoricalIndexingSummary struct {
+	ReachableCommits  uint64 `json:"reachable_commits"`
+	FileStates        uint64 `json:"file_states"`
+	ParsedBlobs       uint64 `json:"parsed_blobs"`
+	ReusedBlobStates  uint64 `json:"reused_blob_states"`
+	ExcludedFiles     uint64 `json:"excluded_files"`
+	SourceBytes       uint64 `json:"source_bytes"`
+	SymbolProjections uint64 `json:"symbol_projections"`
+	ElapsedMicros     uint64 `json:"elapsed_micros"`
+}
+
 // SymbolOccurrence is one exact syntactic identifier match.
 type SymbolOccurrence struct {
 	Generation  uint64 `json:"generation"`
@@ -146,6 +158,21 @@ func (c *Client) IndexWorktree(repositoryRoot, revision string) (IndexingSummary
 		rev := C.CString(revision)
 		defer C.free(unsafe.Pointer(rev))
 		return C.fastcq_index_worktree(handle, root, rev)
+	}, &result)
+	return result, err
+}
+
+// IndexGitHistory indexes commits reachable from the repository's local refs.
+// Previously indexed commit/blob data is reused by FastCQ.
+func (c *Client) IndexGitHistory(repositoryRoot string) (HistoricalIndexingSummary, error) {
+	var result HistoricalIndexingSummary
+	if strings.ContainsRune(repositoryRoot, '\x00') {
+		return result, errors.New("repository path must not contain NUL bytes")
+	}
+	err := c.call(func(handle *C.FastCqFfiHandle) *C.char {
+		root := C.CString(repositoryRoot)
+		defer C.free(unsafe.Pointer(root))
+		return C.fastcq_index_git_history(handle, root)
 	}, &result)
 	return result, err
 }
